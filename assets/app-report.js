@@ -1250,10 +1250,22 @@ function _buildA4HTML_v4(mode){
     </tr>
   </table>`;
 
+  /* strip variant: no names on the chart, one clean row of sieve cells under it */
+  const r4Names=_namedSieves(mode);
+  const r4NarrowWin=(typeof window!=='undefined'&&window.innerWidth<=620);
+  const r4Strip=(_r4NameMode()==='strip')
+    ? `<div class="r4-strip" style="border:${B};border-top:0;padding:1.1mm 1mm 1.3mm">
+         <div class="r4-strip-cap" style="font-size:6pt;font-weight:700;color:#444;letter-spacing:.3px;padding:0 0 0.7mm 0.6mm">Sieve sizes</div>
+         <table style="width:100%;border-collapse:collapse;table-layout:fixed"><tr>${
+           r4Names.map(n=>`<td class="r4-sc" style="text-align:center;font-weight:700;white-space:nowrap;overflow:hidden;font-size:${r4NarrowWin?'7.5pt':'8pt'};padding:0 0.4mm">${esc(n.t)}</td>`).join('')
+         }</tr></table>
+       </div>`
+    : '';
+
   return `
   <style>
     /* narrow screens (phones): one readable column, wide tables scroll in place */
-    .r4-narrow{border-width:1px!important;padding:2.5mm 2mm!important}
+    .r4-narrow{border-width:1px!important;padding:2.5mm 2mm!important;margin:0 -6mm}
     .r4-narrow .r4-title{font-size:12.5pt!important}
     .r4-narrow .r4-2col,.r4-narrow .r4-2col>tbody,.r4-narrow .r4-2col>tbody>tr{display:block!important;width:100%!important}
     .r4-narrow .r4-2col>tbody>tr>td{display:block!important;width:100%!important;padding:0!important}
@@ -1265,12 +1277,16 @@ function _buildA4HTML_v4(mode){
     .r4-narrow .r4-frac td{padding:0.6mm!important}
     .r4-narrow .r4-foot,.r4-narrow .r4-foot>tbody,.r4-narrow .r4-foot>tbody>tr{display:block!important;width:100%!important}
     .r4-narrow .r4-foot>tbody>tr>td{display:block!important;width:100%!important}
+    /* the chart is the one block that needs width on a phone: give it the
+       whole sheet so the twelve sieve names have room to breathe */
+    .r4-narrow .r4-chartbox{padding:1mm 0 0 0!important}
   </style>
   <div class="r4-wrap${(typeof window!=='undefined'&&window.innerWidth<=620)?' r4-narrow':''}" style="background:#fff;direction:ltr;text-align:left;border:1.5px solid #000;padding:3mm 4mm;font-family:Arial,Helvetica,sans-serif;color:#000;font-size:8pt;line-height:1.2">
     <div class="r4-title" style="font-size:15pt;font-weight:700;text-align:center;letter-spacing:.2px;margin-bottom:1.5mm">Particle Size Distribution Report</div>
-    <div style="border:${B};padding:1mm 1mm 0 1mm">
-      <div id="irm_chartDiv" style="width:100%;height:${(typeof window!=='undefined'&&window.innerWidth<=620)?'92mm':'123mm'};background:#fff"></div>
+    <div class="r4-chartbox" style="border:${B};padding:1mm 1mm 0 1mm">
+      <div id="irm_chartDiv" style="width:100%;height:${(typeof window!=='undefined'&&window.innerWidth<=620)?'96mm':(r4Strip?'113mm':'123mm')};background:#fff"></div>
     </div>
+    ${r4Strip}
     ${frac}
     <table class="r4-2col" style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:1.5mm">
       <tr>
@@ -1302,11 +1318,72 @@ function _buildA4HTML_v4(mode){
 /* ══════════════════════════════════════════════════════════════════
    Style 4 chart — semi-log sheet with gridlines and sieve columns
    ══════════════════════════════════════════════════════════════════ */
+/* The twelve sieve columns of the lab sheet, coarse to fine. */
+const _SIEVE_LIST=[{mm:75,t:'3in'},{mm:63,t:'2.5in'},{mm:50,t:'2in'},{mm:37.5,t:'1.5in'},
+                   {mm:25,t:'1in'},{mm:19,t:'3/4in'},{mm:9.5,t:'3/8in'},{mm:4.75,t:'#4'},
+                   {mm:2,t:'#10'},{mm:0.425,t:'#40'},{mm:0.15,t:'#100'},{mm:0.075,t:'#200'}];
+/* How style 4 shows the sieve names: as ticks under the x axis, or as a strip
+   of cells under the chart. */
+function _r4NameMode(){
+  try{ return (typeof window!=='undefined'&&window.__r4NameMode)||'strip'; }catch(e){ return 'strip'; }
+}
+function _r4GradData(mode){
+  return mode==='double'?(_gradData||[]):(mode==='single'?(_s1GradData||[]):(_ssGradData||[]));
+}
+/* Which sieves this sample actually uses. A sieve gets a name when the sheet
+   holds data for it: an entered retained weight (zero counts, it is a real
+   reading) or a point drawn on the curve. A sieve with nothing entered and no
+   point is not part of the sample and its name is left off the chart. */
+function _sieveInSample(mode, data){
+  const rows=[];
+  try{
+    if(mode==='simple'){
+      const trim=_trimOn('chkTrim_ss'), top=_ssTopMm();
+      SS_SIEVES.forEach(s=>{
+        const el=document.getElementById(s.id);
+        const raw=(el&&el.value!=null)?String(el.value).trim():'';
+        rows.push({mm:s.mm, has:(raw!==''&&!isNaN(parseFloat(raw))), inSample:!(trim&&s.mm>top)});
+      });
+    } else {
+      const rr=(_getReportData(mode)||{}).sieveRows||[];
+      rr.forEach(r=>{
+        const mm=parseFloat(String(r[1]).replace(/[^0-9.]/g,''));
+        if(!isNaN(mm)) rows.push({mm:mm, has:true, inSample:true});
+      });
+    }
+  }catch(e){}
+  return mm=>{
+    if(data&&data.some(d=>Math.abs(d.mm-mm)<1e-9)) return true;   /* a point on the curve */
+    const r=rows.find(x=>Math.abs(x.mm-mm)<1e-9);
+    return !!(r&&r.has&&r.inSample);
+  };
+}
+
+/* Keep the sieve strip on one readable row at any width: shrink its type
+   until every cell holds its name without clipping or wrapping. */
+function _r4FitStrip(){
+  try{
+    const cells=[...document.querySelectorAll('#irm_a4 .r4-strip td.r4-sc')];
+    if(!cells.length) return;
+    let fs=parseFloat(cells[0].style.fontSize)||8;
+    const fits=()=>cells.every(td=>td.scrollWidth<=td.clientWidth+0.5);
+    while(fs>4.5&&!fits()){
+      fs=Math.round((fs-0.25)*100)/100;
+      cells.forEach(td=>{td.style.fontSize=fs+'pt';});
+    }
+  }catch(e){}
+}
+
+/* The names style 4 shows for this sample, in the sheet's own order. */
+function _namedSieves(mode){
+  const used=_sieveInSample(mode,_r4GradData(mode));
+  const named=_SIEVE_LIST.filter(s=>used(s.mm));
+  return named.length?named:_SIEVE_LIST;
+}
+
 function _renderIRMChartLab(mode, div, data){
   const K='#000000';
-  const SIEVES=[{mm:75,t:'3in'},{mm:63,t:'2.5in'},{mm:50,t:'2in'},{mm:37.5,t:'1.5in'},
-                {mm:25,t:'1in'},{mm:19,t:'3/4in'},{mm:9.5,t:'3/8in'},{mm:4.75,t:'#4'},
-                {mm:2,t:'#10'},{mm:0.425,t:'#40'},{mm:0.15,t:'#100'},{mm:0.075,t:'#200'}];
+  const SIEVES=_SIEVE_LIST;
   const pts=[...data].filter(d=>d.mm>0).sort((a,b)=>a.mm-b.mm);
 
   const trace={
@@ -1318,55 +1395,68 @@ function _renderIRMChartLab(mode, div, data){
   };
 
   const lx=mm=>Math.log10(mm);
+  /* only sieves that hold material get a name; the plot itself keeps all
+     twelve columns, the same points and the same axes */
+  const used=_sieveInSample(mode,data);
+  const named=SIEVES.filter(s=>used(s.mm));
+  const NAMES=named.length?named:SIEVES;
   /* shapes read data values on a log axis; annotations read log10 there */
   const shapes=SIEVES.map(s=>({type:'line',xref:'x',yref:'y',x0:s.mm,x1:s.mm,y0:-6,y1:106,
     line:{color:'#b3b3b3',width:0.9,dash:'dot'}}));
 
-  /* Sieve names sit in two rows above the plot so the type can stay big and
-     readable in print. On a narrow screen, names that would still collide are
-     dropped (the sieve columns and their dotted lines stay). */
+  /* All twelve sieve names sit above the plot frame, on the sheet's own
+     columns, so every name stays readable and none can touch another. The
+     sheet is drawn at A4 width on paper; on a phone the plot is only ~200 px
+     wide, so the names go on three rows and a little smaller instead of two.
+     Rows and type are sized from the plot width the browser actually gave. */
   const decades=5;                        /* 100 → 0.001 */
-  /* Sieve names and the y-axis caption are laid out from the plot width the
-     browser actually gave us, so they never collide - on a phone the plot is
-     narrow and names that would touch are dropped instead of overlapping. */
+  const cw=(div.clientWidth||600);
+  const narrow=cw<360;                    /* phone-sized report column */
+  const nameMode=_r4NameMode();           /* 'axis' ticks under the axis, or 'strip' cells under the chart */
+  const axisNames=(nameMode!=='strip');
+  const M=narrow
+    ?{l:26,r:14,t:22,b:(axisNames?78:32)}
+    :{l:56,r:20,t:22,b:(axisNames?96:36)};
+  const tf=narrow?9.5:10.5;               /* tick-label type */
   const buildAnnotations=plotW=>{
-    const fs=(plotW<320)?10:12;
-    const minGap=(fs+3)/(plotW/decades);
-    const last=[-99,-99], anns=[];
-    SIEVES.forEach((s,i)=>{
-      const x=lx(s.mm);
-      const tier=(i%2===0)?0:1;           /* alternate the two rows */
-      if(Math.abs(x-last[tier])<minGap) return;
-      last[tier]=x;
-      anns.push({x:x,y:1,xref:'x',yref:'paper',text:'<b>'+s.t+'</b>',showarrow:false,
-        xshift:(x>1.72?8:(x<-2.72?-8:0)),
-        yshift:(tier===0?6:46),
-        textangle:90,font:{size:fs,color:K,family:'Arial, Helvetica, sans-serif'},xanchor:'center',yanchor:'bottom'});
-    });
-    anns.push({x:-(44/plotW),y:0.5,xref:'paper',yref:'paper',text:'PERCENT Passing',textangle:-90,
-      showarrow:false,font:{size:10.5,color:K,family:'Arial, Helvetica, sans-serif'},xanchor:'center',yanchor:'middle'});
+    const anns=[];
+    const yTitle={x:-((narrow?18:38)/plotW),y:0.5,xref:'paper',yref:'paper',text:'PERCENT Passing',textangle:-90,
+      showarrow:false,font:{size:narrow?9:10.5,color:K,family:'Arial, Helvetica, sans-serif'},xanchor:'center',yanchor:'middle'};
+    /* The sieve names are ticks, not floating text: each one stands upright
+       under its own column on the x axis, all of them starting from the same
+       line below the axis numbers, so they read as one band that belongs to
+       the axis. Names of sieves the sample does not use are not drawn. */
+    if(axisNames){
+      const fs=narrow?8:10.5, FONT='Arial, Helvetica, sans-serif';
+      NAMES.forEach(s=>{
+        anns.push({x:lx(s.mm),y:0,xref:'x',yref:'paper',text:'<b>'+s.t+'</b>',showarrow:false,
+          textangle:90,xanchor:'center',yanchor:'top',yshift:-(narrow?21:23),
+          font:{size:fs,color:K,family:FONT}});
+      });
+    }
+    anns.push(yTitle);
     return anns;
   };
-  const annotations=buildAnnotations(Math.max(120,(div.clientWidth||600)-70));
+  const annotations=buildAnnotations(Math.max(120,cw-M.l-M.r));
 
   const layout={
-    margin:{l:72,r:24,t:92,b:36},
+    margin:M,
     paper_bgcolor:'#FFFFFF', plot_bgcolor:'#FFFFFF',
-    font:{family:'Arial, Helvetica, sans-serif',size:10.5,color:K},
+    font:{family:'Arial, Helvetica, sans-serif',size:tf,color:K},
     xaxis:{type:'log',autorange:false,range:[2,-3],
       tickvals:[100,10,1,0.1,0.01,0.001],
       ticktext:['100','10','1','0.1','0.01','0.001'],
       showgrid:true,gridcolor:'#c9c9c9',gridwidth:1,
       minor:{showgrid:true,gridcolor:'#ececec',gridwidth:0.6},
       zeroline:false,showline:true,mirror:true,linecolor:K,linewidth:1,
-      ticks:'outside',ticklen:4,tickfont:{size:10.5,color:K},
-      title:{text:'GRAIN SIZE - mm.',font:{size:10.5,color:K},standoff:6}},
+      ticks:'outside',ticklen:4,tickfont:{size:tf,color:K},
+      title:{text:'GRAIN SIZE - mm.',font:{size:tf,color:K},standoff:(axisNames?(narrow?44:48):6)}},
     yaxis:{range:[-6,106],tickvals:[0,10,20,30,40,50,60,70,80,90,100],
       ticktext:['0','10','20','30','40','50','60','70','80','90','100'],
       showgrid:true,gridcolor:'#c9c9c9',gridwidth:1,
       zeroline:false,showline:true,mirror:true,linecolor:K,linewidth:1,
-      ticks:'outside',ticklen:4,tickfont:{size:10.5,color:K},
-      title:{text:'',font:{size:10.5,color:K}}},
+      ticks:'outside',ticklen:4,tickfont:{size:tf,color:K},
+      title:{text:'',font:{size:tf,color:K}}},
     shapes, annotations, showlegend:false
   };
   const paint=()=>{
@@ -1377,11 +1467,11 @@ function _renderIRMChartLab(mode, div, data){
     }catch(e){}
   };
   Plotly.react(div,[trace],layout,{responsive:true,displayModeBar:false})
-    .then(()=>{ paint(); setTimeout(paint,350); })
+    .then(()=>{ paint(); _r4FitStrip(); setTimeout(paint,350); setTimeout(_r4FitStrip,360); })
     .catch(()=>{});
   if(typeof window!=='undefined'){
     if(window.__r4Paint) window.removeEventListener('resize',window.__r4Paint);
-    window.__r4Paint=()=>setTimeout(paint,250);
+    window.__r4Paint=()=>{ setTimeout(paint,250); setTimeout(_r4FitStrip,260); };
     window.addEventListener('resize',window.__r4Paint);
   }
 }
