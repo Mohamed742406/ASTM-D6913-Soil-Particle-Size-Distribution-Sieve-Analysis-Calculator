@@ -8,13 +8,19 @@ function showStatus(msg,ok){const el=document.getElementById('status');el.textCo
 
 /* ═══ Tab switching ═══ */
 function switchMainTab(name){
-  ['project','test','single','simp','report'].forEach(t=>{
+  ['project','log','test','single','simp','report'].forEach(t=>{
     const sec=document.getElementById('tab_'+t);
     const btn=document.getElementById('btn_'+t);
     if(sec) sec.classList.toggle('active', t===name);
     if(btn) btn.classList.toggle('active', t===name);
   });
   if(name==='report'){syncReport();updateReportTable();updateReportChart();}
+  if(name==='log'&&window.SampleLog) SampleLog.render();
+  /* keep the gradation chart sized to its card when its tab becomes visible */
+  if((name==='test'||name==='single'||name==='simp')&&window.Plotly){
+    const cid=name==='test'?'gradChart':name==='single'?'s1_gradChart':'ss_chart';
+    setTimeout(()=>{const el=document.getElementById(cid); if(el&&el.data) try{Plotly.Plots.resize(el);}catch(e){}},80);
+  }
 }
 
 function showGuideTab(id, btn){
@@ -687,10 +693,10 @@ function renderChart(){
 
   const dxOvD = _makeDxOverlay(_D10, _D30, _D60, 150, 0.04);
   const layout={
-    margin:{l:55,r:20,t:50,b:55},
+    margin:{l:55,r:20,t:(window.innerWidth<600?12:50),b:55},
     paper_bgcolor:'#fff',
     plot_bgcolor:'#fafafa',
-    title:{text:'Grain Size Distribution Curve — Composite Sieving',font:{size:13,color:'#333'}},
+    title:{text:(window.innerWidth<600?'':'Grain Size Distribution Curve — Composite Sieving'),font:{size:13,color:'#333'},x:0.5,xanchor:'middle'},
     xaxis:{
       title:{text:'Particle Size (mm)',font:{size:11}},
       type:'log',
@@ -718,7 +724,7 @@ function renderChart(){
 
   Plotly.newPlot('gradChart',[trace],layout,{
     responsive:true,
-    displayModeBar:true,
+    displayModeBar:(window.innerWidth>=600),
     modeBarButtonsToRemove:['lasso2d','select2d','autoScale2d']
   });
 }
@@ -1714,8 +1720,8 @@ function s1_renderChart(){
   const datAnnot=data.map(d=>({x:Math.log10(d.mm),y:d.pass+4,xref:'x',yref:'y',text:_ppR(d.pass)+'%',showarrow:false,font:{size:9,color:'#1A3A6B'}}));
   const dxOvS1 = _makeDxOverlay(_s1D10, _s1D30, _s1D60, 150, 0.04);
   const layout={
-    margin:{l:55,r:20,t:50,b:55},paper_bgcolor:'#fff',plot_bgcolor:'#fafafa',
-    title:{text:'Grain Size Distribution Curve — Single Separation',font:{size:13,color:'#333'}},
+    margin:{l:55,r:20,t:(window.innerWidth<600?12:50),b:55},paper_bgcolor:'#fff',plot_bgcolor:'#fafafa',
+    title:{text:(window.innerWidth<600?'':'Grain Size Distribution Curve — Single Separation'),font:{size:13,color:'#333'},x:0.5,xanchor:'middle'},
     xaxis:{title:{text:'Particle Size (mm)',font:{size:11}},type:'log',autorange:false,range:[2.18,-1.40],gridcolor:'#eee',zeroline:false,
       tickvals:[100,75,50,37.5,25,19,9.5,4.75,2,0.425,0.15,0.075],
       ticktext:['100','75','50','37.5','25','19','9.5','4.75','2','0.425','0.15','0.075'],tickangle:-45,tickfont:{size:9}},
@@ -1724,7 +1730,7 @@ function s1_renderChart(){
     annotations:[...annot,...datAnnot,...dxOvS1.annotations],
     showlegend:false
   };
-  Plotly.newPlot('s1_gradChart',[trace],layout,{responsive:true,displayModeBar:true,modeBarButtonsToRemove:['lasso2d','select2d','autoScale2d']});
+  Plotly.newPlot('s1_gradChart',[trace],layout,{responsive:true,displayModeBar:(window.innerWidth>=600),modeBarButtonsToRemove:['lasso2d','select2d','autoScale2d']});
 }
 
 function s1_showStatus(msg,ok){
@@ -2188,8 +2194,8 @@ function ss_renderChart(){
   const hShapes=[10,30,60,90].map(y=>({type:'line',xref:'x',yref:'y',x0:0.04,x1:150,y0:y,y1:y,line:{color:'#eee',dash:'dot',width:1}}));
   const dxOv = _makeDxOverlay(_ssDx.D10, _ssDx.D30, _ssDx.D60, 150, 0.04);
   const layout={
-    margin:{l:55,r:30,t:45,b:55}, paper_bgcolor:'#fff', plot_bgcolor:'#fafafa',
-    title:{text:'Grain Size Distribution Curve — Simple Sieve Analysis',font:{size:12,color:'#333'}},
+    margin:{l:55,r:30,t:(window.innerWidth<600?12:45),b:55}, paper_bgcolor:'#fff', plot_bgcolor:'#fafafa',
+    title:{text:(window.innerWidth<600?'':'Grain Size Distribution Curve — Simple Sieve Analysis'),font:{size:12,color:'#333'},x:0.5,xanchor:'middle'},
     xaxis:{type:'log',autorange:false,range:[2.18,-1.40],gridcolor:'#eee',zeroline:false,
       tickvals:[75,50,25,19,9.5,4.75,2,0.425,0.15,0.075],
       ticktext:['75','50','25','19','9.5','No.4','No.10','No.40','No.100','No.200'],
@@ -2200,7 +2206,7 @@ function ss_renderChart(){
     annotations:[...dxOv.annotations],
     showlegend:false
   };
-  Plotly.react(div,[trace],layout,{responsive:true,displayModeBar:true,modeBarButtonsToRemove:['lasso2d','select2d']});
+  Plotly.react(div,[trace],layout,{responsive:true,displayModeBar:(window.innerWidth>=600),modeBarButtonsToRemove:['lasso2d','select2d']});
 }
 
 
