@@ -6,7 +6,9 @@
 let _reportStyle = 1;
 
 function _buildReportByStyle(n, mode){
-  return n===3 ? _buildA4HTML_v3(mode) : n===2 ? _buildA4HTML_v2(mode) : _buildA4HTML(mode);
+  return n===4 ? _buildA4HTML_v4(mode)
+       : n===3 ? _buildA4HTML_v3(mode)
+       : n===2 ? _buildA4HTML_v2(mode) : _buildA4HTML(mode);
 }
 
 function setReportStyle(n){
@@ -14,11 +16,13 @@ function setReportStyle(n){
   const btn1 = document.getElementById('rpt_style_btn_1');
   const btn2 = document.getElementById('rpt_style_btn_2');
   const btn3 = document.getElementById('rpt_style_btn_3');
+  const btn4 = document.getElementById('rpt_style_btn_4');
   const activeStyle  = 'background:#fff;color:#1A3A6B;border:none;padding:5px 14px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.2)';
   const inactiveStyle= 'background:rgba(255,255,255,.12);color:rgba(255,255,255,.8);border:none;padding:5px 14px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer';
   if(btn1) btn1.style.cssText = n===1 ? activeStyle : inactiveStyle;
   if(btn2) btn2.style.cssText = n===2 ? activeStyle : inactiveStyle;
   if(btn3) btn3.style.cssText = n===3 ? activeStyle : inactiveStyle;
+  if(btn4) btn4.style.cssText = n===4 ? activeStyle : inactiveStyle;
   /* use _getExportMode so it works even without pressing "calculate" */
   const mode = (typeof _getExportMode==='function') ? _getExportMode() : (_lastCalcMode||'double');
   const a4 = document.getElementById('irm_a4');
@@ -572,6 +576,7 @@ function _renderIRMChart(mode){
   const hShapes=[10,30,60,90].map(y=>({type:'line',x0:0.04,x1:150,y0:y,y1:y,line:{color:'#e8e8e8',dash:'dot',width:1}}));
   const colors = {double:'#5B2D8E', single:'#1A3A6B', simple:'#1F6B3A'};
   if(_reportStyle===3){ _renderIRMChartClassic(mode, div, data); return; }
+  if(_reportStyle===4){ _renderIRMChartLab(mode, div, data); return; }
   const trace={
     x:data.map(d=>d.mm), y:data.map(d=>d.pass),
     text:data.map(d=>_ppR(d.pass)+'%'),
@@ -599,7 +604,21 @@ function _renderIRMChart(mode){
     annotations:[...dxOvIRM.annotations],
     showlegend:false
   };
-  Plotly.react(div,[trace],layout,{responsive:true,displayModeBar:false});
+  const paint=()=>{
+    try{
+      const fl=div._fullLayout;
+      if(!div.isConnected || !fl || !fl._size || !(fl._size.w>40)) return;
+      Plotly.relayout(div,{annotations:buildAnnotations(fl._size.w)});
+    }catch(e){}
+  };
+  Plotly.react(div,[trace],layout,{responsive:true,displayModeBar:false})
+    .then(()=>{ paint(); setTimeout(paint,350); })
+    .catch(()=>{});
+  if(typeof window!=='undefined'){
+    if(window.__r4Paint) window.removeEventListener('resize',window.__r4Paint);
+    window.__r4Paint=()=>setTimeout(paint,250);
+    window.addEventListener('resize',window.__r4Paint);
+  }
 }
 
 
@@ -646,7 +665,21 @@ function _renderIRMChartClassic(mode, div, data){
       title:{text:'% Passing',font:{size:8,color:K}}},
     shapes, annotations, showlegend:false
   };
-  Plotly.react(div,[trace],layout,{responsive:true,displayModeBar:false});
+  const paint=()=>{
+    try{
+      const fl=div._fullLayout;
+      if(!div.isConnected || !fl || !fl._size || !(fl._size.w>40)) return;
+      Plotly.relayout(div,{annotations:buildAnnotations(fl._size.w)});
+    }catch(e){}
+  };
+  Plotly.react(div,[trace],layout,{responsive:true,displayModeBar:false})
+    .then(()=>{ paint(); setTimeout(paint,350); })
+    .catch(()=>{});
+  if(typeof window!=='undefined'){
+    if(window.__r4Paint) window.removeEventListener('resize',window.__r4Paint);
+    window.__r4Paint=()=>setTimeout(paint,250);
+    window.addEventListener('resize',window.__r4Paint);
+  }
 }
 
 /* ══════════════════════════════════════════════
@@ -941,12 +974,15 @@ function printInlineReport(){
 
   function _doPrint(imgSrc, chartImgH){
     const clone = a4content.cloneNode(true);
+    clone.querySelectorAll('.r4-narrow').forEach(el=>el.classList.remove('r4-narrow'));
     const liveCD = clone.querySelector('#irm_chartDiv');
     if(liveCD){
       if(imgSrc){
         const img=document.createElement('img');
         img.src=imgSrc;
-        img.style.cssText='width:100%;height:'+(chartImgH||'80mm')+';object-fit:contain;display:block;border:0.5px solid #ccc;border-radius:2px;';
+        img.style.cssText=(_reportStyle===4)
+          ? 'width:100%;height:auto;display:block;'
+          : 'width:100%;height:'+(chartImgH||'80mm')+';object-fit:contain;display:block;border:0.5px solid #ccc;border-radius:2px;';
         liveCD.replaceWith(img);
       } else {
         liveCD.innerHTML='<div style="text-align:center;padding:12mm;color:#aaa;font-size:8pt">Chart not available — run calculation first</div>';
@@ -1014,12 +1050,338 @@ window.onload = function(){
       const cw=chartDiv.offsetWidth||1, ch=chartDiv.offsetHeight||1;
       pngW=900; pngH=Math.max(300,Math.round(900*ch/cw));
     }
+    if(_reportStyle===4){
+      /* A4 content width ≈185 mm ≈699 px: render at that size so the printed
+         type keeps its size, then supersample for crispness */
+      const hmm=parseFloat(chartDiv.style.height)||108;
+      pngW=699; pngH=Math.round(699*hmm/185);
+    }
     const chartImgH = chartDiv ? (chartDiv.style.height||'80mm') : '80mm';
-    Plotly.toImage(chartDiv,{format:'png',width:pngW,height:pngH})
+    Plotly.toImage(chartDiv,{format:'png',width:pngW,height:pngH,scale:(_reportStyle===4?3:1)})
       .then(img=>_doPrint(img, chartImgH))
       .catch(()=>_doPrint(null, chartImgH));
   } else {
     const chartImgH = chartDiv ? (chartDiv.style.height||'80mm') : '80mm';
     _doPrint(null, chartImgH);
+  }
+}
+
+
+/* ══════════════════════════════════════════════════════════════════
+   REPORT STYLE 4 — Laboratory report form
+   (Particle Size Distribution Report — the lab's own printed sheet)
+   Title + grid chart with sieve columns + % distribution row +
+   TEST RESULTS (ASTM D6913-17) + Material Description block + footer.
+   ══════════════════════════════════════════════════════════════════ */
+
+/* Lab identity is optional: filled from platform settings when present,
+   never hard-coded. Keys: labName, logo, stamp, signature, checkedBy,
+   title, remarks, material (all optional, images as data URLs). */
+function _r4LabSettings(){
+  try{ return JSON.parse(localStorage.getItem('d6913_lab_settings')||'{}')||{}; }
+  catch(e){ return {}; }
+}
+function _r4Opt(id){
+  const el=document.getElementById(id);
+  return el ? String(el.value||'').trim() : '';
+}
+
+function _buildA4HTML_v4(mode){
+  const D=_getReportData(mode);
+  const p=D.p, att=D.att, cls=D.cls;
+  const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const B='1px solid #000';
+  const S=_r4LabSettings();
+
+  /* ── the test's own gradation curve (full precision) ── */
+  const gdata = mode==='double' ? (_gradData||[])
+              : mode==='single' ? (_s1GradData||[])
+              : ((typeof _ssGradFull!=='undefined'&&_ssGradFull&&_ssGradFull.length)?_ssGradFull:(_ssGradData||[]));
+  const gsorted=[...gdata].filter(d=>d.mm>0).sort((a,b)=>a.mm-b.mm);
+  const rawP = mm=>{
+    const hit=gsorted.find(d=>Math.abs(d.mm-mm)<1e-6);
+    if(hit) return hit.pass;
+    if(gsorted.length && mm>gsorted[gsorted.length-1].mm) return 100;
+    return NaN;
+  };
+
+  /* ── percent passing at the fraction boundaries ── */
+  const GFn = mode==='double'?getCombinedPassing:mode==='single'?s1_getCombinedPassing:ss_getPass;
+  const P = mm=>{ let v=rawP(mm); if(isFinite(v)) return v;
+                  try{ const d=GFn(mm); return (d!==undefined&&d!==null&&isFinite(d))?d:NaN; }catch(e){ return NaN; } };
+  const p75=P(75), p19=P(19), p475=P(4.75), p2=P(2), p0425=P(0.425), p0075=P(0.075);
+  const one=v=>isFinite(v)?v.toFixed(1):'';
+  const dmy=v=>{ const m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m?m[3]+'/'+m[2]+'/'+m[1]:(v||''); };
+
+  const plus3  = isFinite(p75)?(100-p75):NaN;
+  const gCoarse= (isFinite(p75)&&isFinite(p19))?(p75-p19):NaN;
+  const gFine  = (isFinite(p19)&&isFinite(p475))?(p19-p475):NaN;
+  const sCoarse= (isFinite(p475)&&isFinite(p2))?(p475-p2):NaN;
+  const sMed   = (isFinite(p2)&&isFinite(p0425))?(p2-p0425):NaN;
+  const sFine  = (isFinite(p0425)&&isFinite(p0075))?(p0425-p0075):NaN;
+  const silt   = isFinite(p0075)?p0075:NaN;
+
+  /* ── coefficients (log interpolation on the test's own curve) ── */
+  const Dn = t=>{ try{ return interpolateDn(gdata,t); }catch(e){ return NaN; } };
+  const d90=Dn(90), d85=Dn(85), d60=Dn(60), d50=Dn(50), d30=Dn(30), d15=Dn(15), d10=Dn(10);
+  const Cu = (isFinite(d60)&&isFinite(d10)&&d10>0)?(d60/d10):NaN;
+  const Cc = (isFinite(d30)&&isFinite(d60)&&isFinite(d10)&&d10>0&&d60>0)?((d30*d30)/(d60*d10)):NaN;
+  const f4 = v=>isFinite(v)?v.toFixed(4):'';
+  const f2 = v=>isFinite(v)?v.toFixed(2):'';
+
+  /* ── sieve rows in the lab sheet's notation ── */
+  const LBL={75:'3"',63:'2.5"',50:'2"',37.5:'1.5"',25:'1"',19:'3/4"',9.5:'3/8"',
+             4.75:'#4',2:'#10',0.425:'#40',0.15:'#100',0.075:'#200'};
+  let rows=(D.sieveRows||[]).filter(r=>String(r[0]).trim().toLowerCase()!=='pan');
+  if(!rows.length){
+    rows=Object.keys(LBL).map(mm=>[LBL[mm],Number(mm),'','']);
+  }
+  const num=t=>String(t==null?'':t).replace('%','').replace(',','').trim();
+
+  /* ── material description ── */
+  let uscsDesc=cls.uscsName;
+  if(typeof _uscsLast!=='undefined' && _uscsLast[mode] && _uscsLast[mode].symbol===cls.uscsSymbol && _uscsLast[mode].name) uscsDesc=_uscsLast[mode].name;
+  if(!uscsDesc||uscsDesc==='—') uscsDesc='';
+  const descTxt=(S.material||uscsDesc||'');
+  const methodLetter=(typeof method==='function'? (method()||'A') : 'A');
+  const checkedBy = S.checkedBy || _r4Opt('checkedByName');
+  const titleTxt  = S.title     || _r4Opt('reportTitle');
+  const remarks   = S.remarks   || _r4Opt('remarksText');
+  const materialTxt = S.materialLine || _r4Opt('materialName');
+
+  /* ── stamp / signature cell ── */
+  /* ── TEST RESULTS table ── */
+  const thR4=(t,w)=>`<td style="border:${B};text-align:center;font-weight:700;padding:1.1mm 0.8mm;font-size:7.5pt;${w?'width:'+w:''}">${t}</td>`;
+  const tdR4=(t,al,ex)=>`<td style="border:${B};text-align:${al||'center'};padding:0.9mm 1.4mm;font-size:7.5pt;height:4.6mm;${ex||''}">${esc(t)}</td>`;
+  const ppOf=r=>{ const v=rawP(Number(r[1])); return isFinite(v)?v.toFixed(1):num(r[3]); };
+  const resRows=rows.map(r=>`<tr>${tdR4(LBL[r[1]]||r[0],'left')}${tdR4(ppOf(r),'right')}${tdR4('','center')}${tdR4('','center')}</tr>`).join('');
+  const testResults=`
+  <table style="width:100%;border-collapse:collapse;table-layout:fixed">
+    <tr><td colspan="4" style="border:${B};text-align:center;font-weight:700;padding:1.2mm;font-size:8pt">TEST RESULTS ( ASTM D 6913-17 )</td></tr>
+    <tr>
+      ${thR4('Opening<br>Size','24%')}
+      ${thR4('Percent<br>Finer','22%')}
+      ${thR4('Spec.*<br>(Percent)','27%')}
+      ${thR4('Pass?<br>(X=Fail)','27%')}
+    </tr>
+    ${resRows}
+  </table>`;
+
+  /* ── Material Description block ── */
+  const dcell=(lbl,val)=>`<span style="white-space:nowrap;margin-right:3mm">${lbl}= <b>${esc(val)}</b></span>`;
+  const hdr=(t)=>`<div style="text-align:center;font-weight:700;font-size:8pt;margin:1.6mm 0 0.8mm">${t}</div>`;
+  const matBlock=`
+  <table style="width:100%;border-collapse:collapse;table-layout:fixed;height:100%">
+    <tr><td style="border:${B};text-align:center;font-weight:700;padding:1.2mm;font-size:8.5pt">Material Description</td></tr>
+    <tr><td style="border:${B};padding:2mm 2.5mm;vertical-align:top;font-size:8pt;height:100%">
+      <div style="font-weight:700;font-size:9pt;margin-bottom:1mm;text-align:left">${esc(descTxt)}</div>
+      ${hdr('Atterberg Limits (ASTM D 4318)')}
+      <div style="text-align:center">${dcell('PL',att.pl)}${dcell('LL',att.ll)}${dcell('PI',att.pi)}</div>
+      ${hdr('Classification')}
+      <div style="text-align:center;font-size:8.5pt">USCS (D 2487)= <b>${esc(cls.uscsSymbol)}</b><span style="display:inline-block;width:10mm"></span>AASHTO (M 145)= <b>${esc(cls.aashtoSymbol)}</b></div>
+      ${hdr('Coefficients')}
+      <table style="width:100%;border-collapse:collapse;font-size:8.5pt;table-layout:fixed">
+        <tr>
+          <td style="padding:0.4mm 0;white-space:nowrap">D<sub>90</sub>= <b>${f4(d90)}</b></td>
+          <td style="padding:0.4mm 0;white-space:nowrap">D<sub>85</sub>= <b>${f4(d85)}</b></td>
+          <td style="padding:0.4mm 0;white-space:nowrap">D<sub>60</sub>= <b>${f4(d60)}</b></td>
+        </tr>
+        <tr>
+          <td style="padding:0.4mm 0;white-space:nowrap">D<sub>50</sub>= <b>${f4(d50)}</b></td>
+          <td style="padding:0.4mm 0;white-space:nowrap">D<sub>30</sub>= <b>${f4(d30)}</b></td>
+          <td style="padding:0.4mm 0;white-space:nowrap">D<sub>15</sub>= <b>${f4(d15)}</b></td>
+        </tr>
+        <tr>
+          <td style="padding:0.4mm 0;white-space:nowrap">D<sub>10</sub>= <b>${f4(d10)}</b></td>
+          <td colspan="2"></td>
+        </tr>
+        <tr>
+          <td style="padding:0.4mm 0;white-space:nowrap">C<sub>u</sub>= <b>${f2(Cu)}</b></td>
+          <td colspan="2" style="padding:0.4mm 0;white-space:nowrap">C<sub>c</sub>= <b>${f2(Cc)}</b></td>
+        </tr>
+      </table>
+      <div style="margin-top:1.6mm;font-size:8pt">Method ${esc(methodLetter)}</div>
+      ${hdr('Remarks')}
+      <div style="min-height:5mm;font-size:7.5pt">${esc(remarks)}</div>
+      <table style="width:100%;border-collapse:collapse;margin-top:2mm;font-size:8.5pt">
+        <tr>
+          <td style="width:50%;border-bottom:0.6px solid #999;padding:1mm 0"><span>Date Received:</span> <b style="float:right">${esc(dmy(p.sampleDate))}</b></td>
+          <td style="width:50%;border-bottom:0.6px solid #999;padding:1mm 0 1mm 4mm"><span>Date Tested:</span> <b style="float:right">${esc(dmy(p.testDate))}</b></td>
+        </tr>
+        <tr>
+          <td style="border-bottom:0.6px solid #999;padding:1mm 0"><span>Tested By:</span> <b style="float:right">${esc(p.tech)}</b></td>
+          <td style="border-bottom:0.6px solid #999;padding:1mm 0 1mm 4mm"><span>Checked By:</span> <b style="float:right">${esc(checkedBy)}</b></td>
+        </tr>
+        <tr>
+          <td colspan="2" style="padding:1mm 0"><span>Title:</span> <b style="float:right">${esc(titleTxt)}</b></td>
+        </tr>
+      </table>
+    </td></tr>
+  </table>`;
+
+  /* ── % distribution row ── */
+  const frac=`
+  <table style="width:100%;border-collapse:collapse;table-layout:fixed;font-size:7.5pt;margin-top:1.5mm">
+    <tr style="text-align:center;font-weight:700">
+      <td style="border:${B};width:9%;padding:0.8mm">% +3"</td>
+      <td style="border:${B};width:25%" colspan="2">% Gravel</td>
+      <td style="border:${B};width:38%" colspan="3">% Sand</td>
+      <td style="border:${B};width:28%" colspan="2">% Fines</td>
+    </tr>
+    <tr style="text-align:center;font-weight:700">
+      <td style="border:${B};padding:0.6mm"></td>
+      <td style="border:${B};padding:0.6mm">Coarse</td>
+      <td style="border:${B};padding:0.6mm">Fine</td>
+      <td style="border:${B};padding:0.6mm">Coarse</td>
+      <td style="border:${B};padding:0.6mm">Medium</td>
+      <td style="border:${B};padding:0.6mm">Fine</td>
+      <td style="border:${B};padding:0.6mm">Silt</td>
+      <td style="border:${B};padding:0.6mm">Clay</td>
+    </tr>
+    <tr style="text-align:center;font-size:8pt">
+      <td style="border:${B};padding:0.9mm">${one(plus3)}</td>
+      <td style="border:${B};padding:0.9mm">${one(gCoarse)}</td>
+      <td style="border:${B};padding:0.9mm">${one(gFine)}</td>
+      <td style="border:${B};padding:0.9mm">${one(sCoarse)}</td>
+      <td style="border:${B};padding:0.9mm">${one(sMed)}</td>
+      <td style="border:${B};padding:0.9mm">${one(sFine)}</td>
+      <td style="border:${B};padding:0.9mm">${one(silt)}</td>
+      <td style="border:${B};padding:0.9mm"></td>
+    </tr>
+  </table>`;
+
+  return `
+  <style>
+    /* narrow screens (phones): one readable column, wide tables scroll in place */
+    .r4-narrow{border-width:1px!important;padding:2.5mm 2mm!important}
+    .r4-narrow .r4-title{font-size:12.5pt!important}
+    .r4-narrow .r4-2col,.r4-narrow .r4-2col>tbody,.r4-narrow .r4-2col>tbody>tr{display:block!important;width:100%!important}
+    .r4-narrow .r4-2col>tbody>tr>td{display:block!important;width:100%!important;padding:0!important}
+    .r4-narrow .r4-2col>tbody>tr>td+td{margin-top:2mm}
+    .r4-narrow .r4-min{min-width:0}
+    .r4-narrow .r4-min table{font-size:6.5pt!important}
+    .r4-narrow .r4-min table td{padding:0.7mm 0.8mm!important;height:4.2mm!important}
+    .r4-narrow .r4-frac{font-size:6.5pt!important}
+    .r4-narrow .r4-frac td{padding:0.6mm!important}
+    .r4-narrow .r4-foot,.r4-narrow .r4-foot>tbody,.r4-narrow .r4-foot>tbody>tr{display:block!important;width:100%!important}
+    .r4-narrow .r4-foot>tbody>tr>td{display:block!important;width:100%!important}
+  </style>
+  <div class="r4-wrap${(typeof window!=='undefined'&&window.innerWidth<=620)?' r4-narrow':''}" style="background:#fff;direction:ltr;text-align:left;border:1.5px solid #000;padding:3mm 4mm;font-family:Arial,Helvetica,sans-serif;color:#000;font-size:8pt;line-height:1.2">
+    <div class="r4-title" style="font-size:15pt;font-weight:700;text-align:center;letter-spacing:.2px;margin-bottom:1.5mm">Particle Size Distribution Report</div>
+    <div style="border:${B};padding:1mm 1mm 0 1mm">
+      <div id="irm_chartDiv" style="width:100%;height:${(typeof window!=='undefined'&&window.innerWidth<=620)?'92mm':'123mm'};background:#fff"></div>
+    </div>
+    ${frac}
+    <table class="r4-2col" style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:1.5mm">
+      <tr>
+        <td style="width:41%;vertical-align:top;padding:0 1.5mm 0 0">
+          <div class="r4-scroll"><div class="r4-min">${testResults}</div></div>
+        </td>
+        <td style="width:59%;vertical-align:top;padding:0">${matBlock}</td>
+      </tr>
+    </table>
+    <table class="r4-foot" style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:1.5mm;font-size:7.5pt">
+      <tr>
+        <td style="border:${B};padding:1.2mm 1.6mm;width:62%">Location: <b>${esc(p.location)}</b></td>
+        <td style="border:${B};padding:1.2mm 1.6mm">Date Sampled: <b>${esc(dmy(p.sampleDate))}</b></td>
+      </tr>
+      <tr>
+        <td style="border:${B};padding:1.2mm 1.6mm;height:13mm;vertical-align:top">MATERIAL : <b>${esc(materialTxt)}</b></td>
+        <td style="border:${B};padding:1mm 1.6mm">
+          <div style="padding:0.5mm 0">Client: <b>${esc(p.client)}</b></div>
+          <div style="padding:0.5mm 0">Project: <b>${esc(p.project)}</b></div>
+          <div style="padding:0.5mm 0">Project No: <b>${esc(p.sampleNo)}</b></div>
+        </td>
+      </tr>
+      <tr><td colspan="2" style="text-align:right;font-weight:700;padding:1mm 1mm 0 0;font-size:8pt">Figure</td></tr>
+    </table>
+  </div>`;
+}
+
+
+/* ══════════════════════════════════════════════════════════════════
+   Style 4 chart — semi-log sheet with gridlines and sieve columns
+   ══════════════════════════════════════════════════════════════════ */
+function _renderIRMChartLab(mode, div, data){
+  const K='#000000';
+  const SIEVES=[{mm:75,t:'3in'},{mm:63,t:'2.5in'},{mm:50,t:'2in'},{mm:37.5,t:'1.5in'},
+                {mm:25,t:'1in'},{mm:19,t:'3/4in'},{mm:9.5,t:'3/8in'},{mm:4.75,t:'#4'},
+                {mm:2,t:'#10'},{mm:0.425,t:'#40'},{mm:0.15,t:'#100'},{mm:0.075,t:'#200'}];
+  const pts=[...data].filter(d=>d.mm>0).sort((a,b)=>a.mm-b.mm);
+
+  const trace={
+    x:pts.map(d=>d.mm), y:pts.map(d=>d.pass),
+    mode:'lines+markers',
+    line:{color:K,width:2,shape:'linear'},
+    marker:{size:3.5,color:K},
+    hovertemplate:'%{x} mm<br>%{y:.1f}%<extra></extra>', name:''
+  };
+
+  const lx=mm=>Math.log10(mm);
+  /* shapes read data values on a log axis; annotations read log10 there */
+  const shapes=SIEVES.map(s=>({type:'line',xref:'x',yref:'y',x0:s.mm,x1:s.mm,y0:-6,y1:106,
+    line:{color:'#b3b3b3',width:0.9,dash:'dot'}}));
+
+  /* Sieve names sit in two rows above the plot so the type can stay big and
+     readable in print. On a narrow screen, names that would still collide are
+     dropped (the sieve columns and their dotted lines stay). */
+  const decades=5;                        /* 100 → 0.001 */
+  /* Sieve names and the y-axis caption are laid out from the plot width the
+     browser actually gave us, so they never collide - on a phone the plot is
+     narrow and names that would touch are dropped instead of overlapping. */
+  const buildAnnotations=plotW=>{
+    const fs=(plotW<320)?10:12;
+    const minGap=(fs+3)/(plotW/decades);
+    const last=[-99,-99], anns=[];
+    SIEVES.forEach((s,i)=>{
+      const x=lx(s.mm);
+      const tier=(i%2===0)?0:1;           /* alternate the two rows */
+      if(Math.abs(x-last[tier])<minGap) return;
+      last[tier]=x;
+      anns.push({x:x,y:1,xref:'x',yref:'paper',text:'<b>'+s.t+'</b>',showarrow:false,
+        xshift:(x>1.72?8:(x<-2.72?-8:0)),
+        yshift:(tier===0?6:46),
+        textangle:90,font:{size:fs,color:K,family:'Arial, Helvetica, sans-serif'},xanchor:'center',yanchor:'bottom'});
+    });
+    anns.push({x:-(44/plotW),y:0.5,xref:'paper',yref:'paper',text:'PERCENT Passing',textangle:-90,
+      showarrow:false,font:{size:10.5,color:K,family:'Arial, Helvetica, sans-serif'},xanchor:'center',yanchor:'middle'});
+    return anns;
+  };
+  const annotations=buildAnnotations(Math.max(120,(div.clientWidth||600)-70));
+
+  const layout={
+    margin:{l:72,r:24,t:92,b:36},
+    paper_bgcolor:'#FFFFFF', plot_bgcolor:'#FFFFFF',
+    font:{family:'Arial, Helvetica, sans-serif',size:10.5,color:K},
+    xaxis:{type:'log',autorange:false,range:[2,-3],
+      tickvals:[100,10,1,0.1,0.01,0.001],
+      ticktext:['100','10','1','0.1','0.01','0.001'],
+      showgrid:true,gridcolor:'#c9c9c9',gridwidth:1,
+      minor:{showgrid:true,gridcolor:'#ececec',gridwidth:0.6},
+      zeroline:false,showline:true,mirror:true,linecolor:K,linewidth:1,
+      ticks:'outside',ticklen:4,tickfont:{size:10.5,color:K},
+      title:{text:'GRAIN SIZE - mm.',font:{size:10.5,color:K},standoff:6}},
+    yaxis:{range:[-6,106],tickvals:[0,10,20,30,40,50,60,70,80,90,100],
+      ticktext:['0','10','20','30','40','50','60','70','80','90','100'],
+      showgrid:true,gridcolor:'#c9c9c9',gridwidth:1,
+      zeroline:false,showline:true,mirror:true,linecolor:K,linewidth:1,
+      ticks:'outside',ticklen:4,tickfont:{size:10.5,color:K},
+      title:{text:'',font:{size:10.5,color:K}}},
+    shapes, annotations, showlegend:false
+  };
+  const paint=()=>{
+    try{
+      const fl=div._fullLayout;
+      if(!div.isConnected || !fl || !fl._size || !(fl._size.w>40)) return;
+      Plotly.relayout(div,{annotations:buildAnnotations(fl._size.w)});
+    }catch(e){}
+  };
+  Plotly.react(div,[trace],layout,{responsive:true,displayModeBar:false})
+    .then(()=>{ paint(); setTimeout(paint,350); })
+    .catch(()=>{});
+  if(typeof window!=='undefined'){
+    if(window.__r4Paint) window.removeEventListener('resize',window.__r4Paint);
+    window.__r4Paint=()=>setTimeout(paint,250);
+    window.addEventListener('resize',window.__r4Paint);
   }
 }

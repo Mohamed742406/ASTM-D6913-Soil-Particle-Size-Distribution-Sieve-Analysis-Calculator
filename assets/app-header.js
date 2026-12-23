@@ -144,7 +144,18 @@ function _exportAsPDF(){
       openInlineReport(mode);   // fills irm_a4 content
 
       /* Clone irm_a4 into a positioned-offscreen div so html2canvas can render it */
-      setTimeout(()=>{
+      setTimeout(async ()=>{
+        /* Style 4 (lab sheet): render the chart to a PNG first — a cloned
+           Plotly SVG does not survive html2canvas and would come out blank. */
+        let _r4Chart=null;
+        if(typeof _reportStyle!=='undefined' && _reportStyle===4 && window.Plotly){
+          const cd0=document.getElementById('irm_chartDiv');
+          if(cd0 && cd0.querySelector('.plotly')){
+            const hmm=parseFloat(cd0.style.height)||108;   /* chart box height in mm */
+            const wpx=699, hpx=Math.round(wpx*hmm/185);     /* 185 mm printed width at 96 dpi */
+            try{ _r4Chart=await Plotly.toImage(cd0,{format:'png',width:wpx,height:hpx,scale:3}); }catch(e){ _r4Chart=null; }
+          }
+        }
         const src = document.getElementById('irm_a4');
         if(!src || !src.innerHTML.trim()){
           _expToast('❌ التقرير فارغ — احسب البيانات أولاً','#e74c3c'); return;
@@ -160,8 +171,24 @@ function _exportAsPDF(){
           'padding:10mm 12mm','box-sizing:border-box'
         ].join(';');
         wrapper.innerHTML = src.innerHTML;
+        wrapper.querySelectorAll('.r4-narrow').forEach(el=>el.classList.remove('r4-narrow'));
+        if(_r4Chart){
+          const cd=wrapper.querySelector('#irm_chartDiv');
+          if(cd){
+            const im=document.createElement('img');
+            im.src=_r4Chart;
+            im.style.cssText='width:100%;height:auto;display:block';
+            cd.replaceWith(im);
+          }
+        }
         document.body.appendChild(wrapper);
-        (function(){let lo=480,hi=1100;for(let i=0;i<14;i++){const w=(lo+hi)/2;wrapper.style.width=w+'px';const r=wrapper.offsetHeight/w;if(r>1.4142)lo=w;else hi=w;}wrapper.style.width=Math.round(hi)+'px';wrapper.style.minHeight=Math.round(hi*1.4142)+'px';})();
+        if(typeof _reportStyle!=='undefined' && _reportStyle===4){
+          /* the lab sheet is laid out for a fixed A4 content width — do not rescale it */
+          wrapper.style.width='790px';
+          wrapper.style.minHeight='1117px';
+        } else {
+          (function(){let lo=480,hi=1100;for(let i=0;i<14;i++){const w=(lo+hi)/2;wrapper.style.width=w+'px';const r=wrapper.offsetHeight/w;if(r>1.4142)lo=w;else hi=w;}wrapper.style.width=Math.round(hi)+'px';wrapper.style.minHeight=Math.round(hi*1.4142)+'px';})();
+        }
 
         _setProgress(60, 'جاري تحويل إلى صورة...');
 
